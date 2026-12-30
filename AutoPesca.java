@@ -2,6 +2,9 @@ package com.exemplo.autopesca;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiIngameMenu;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.renderer.InventoryEffectRenderer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.projectile.EntityFishHook;
@@ -76,7 +79,7 @@ public class AutoPesca {
 
         // Pausa em menus e batalhas
         if (!ligado) return;
-        if (mc.currentScreen != null) {
+        if (mc.currentScreen != null && !telaLiberada(mc.currentScreen)) {
             anzol = null;
             espera = 10; // meio segundo depois de fechar a batalha ou o menu
             return;
@@ -116,6 +119,13 @@ public class AutoPesca {
         } else if (atraso > 0) {
             atraso--;
         }
+    }
+
+    // Telas em que a pesca continua: ESC e inventário (inclusive o do Pixelmon)
+    private boolean telaLiberada(GuiScreen tela) {
+        return tela instanceof GuiIngameMenu
+                || tela instanceof InventoryEffectRenderer
+                || tela.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT).contains("inventory");
     }
 
     private int estadoDoAnzol(Entity e) {
