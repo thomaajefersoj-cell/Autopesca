@@ -27,8 +27,9 @@ public class AutoPesca {
         @Config.Comment("Ticks de espera entre o ! e o recolhimento")
         @Config.RangeInt(min = 0, max = 20)
         public static int atrasoFisgada = 4;
-        @Config.RangeInt(min = 10, max = 200)
-        public static int esperaRelancar = 30;
+        @Config.Comment("Ticks entre recolher e lancar de novo")
+        @Config.RangeInt(min = 1, max = 200)
+        public static int esperaLancar = 4;
         @Config.RangeInt(min = 10, max = 300)
         public static int tempoMaximoSegundos = 60;
     }
@@ -47,7 +48,7 @@ public class AutoPesca {
     private Entity anzol;
     private int idade, espera;
     private int atraso = -1;
-    private float miraYaw, miraPitch; // para onde você olhava ao ligar
+    private Entity anzolAntigo; // anzol já recolhido, que deve ser ignorado
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
@@ -70,8 +71,6 @@ public class AutoPesca {
             ligado = !ligado;
             anzol = null;
             espera = 10;
-            miraYaw = player.rotationYaw;
-            miraPitch = player.rotationPitch;
             avisar(player, ligado ? "Auto Pesca LIGADA" : "Auto Pesca DESLIGADA");
         }
 
@@ -79,7 +78,7 @@ public class AutoPesca {
         if (!ligado) return;
         if (mc.currentScreen != null) {
             anzol = null;
-            espera = 60; // espera 3 s depois de fechar a batalha ou o menu
+            espera = 10; // meio segundo depois de fechar a batalha ou o menu
             return;
         }
 
@@ -93,7 +92,8 @@ public class AutoPesca {
 
         Entity atual = procurarAnzol(mc, player);
         if (atual == null) {
-            usarVara(mc, player); // lança
+            usarVara(mc, player);
+            espera = 30; // tempo para o anzol aparecer, mesmo com ping alto
             return;
         }
 
@@ -110,7 +110,9 @@ public class AutoPesca {
         }
 
         if (atraso == 0 || idade > Ajustes.tempoMaximoSegundos * 20) {
-            usarVara(mc, player); // recolhe
+            anzolAntigo = atual;
+            usarVara(mc, player);
+            espera = Ajustes.esperaLancar;
         } else if (atraso > 0) {
             atraso--;
         }
@@ -130,7 +132,7 @@ public class AutoPesca {
         Entity melhor = null;
         double menor = 1024; // 32 blocos
         for (Entity e : mc.world.loadedEntityList) {
-            if (e.isDead) continue;
+            if (e.isDead || e == anzolAntigo) continue;
             if (e instanceof EntityFishHook) {
                 if (((EntityFishHook) e).getAngler() == player) return e;
                 continue;
@@ -146,13 +148,10 @@ public class AutoPesca {
     }
 
     private void usarVara(Minecraft mc, EntityPlayerSP player) {
-        player.rotationYaw = miraYaw; // volta a mirar na água
-        player.rotationPitch = miraPitch;
         mc.playerController.processRightClick(player, mc.world, EnumHand.MAIN_HAND);
         player.swingArm(EnumHand.MAIN_HAND);
         anzol = null;
         idade = 0;
-        espera = Ajustes.esperaRelancar;
     }
 
     private void avisar(EntityPlayerSP player, String texto) {
