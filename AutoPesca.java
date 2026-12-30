@@ -7,8 +7,10 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.projectile.EntityFishHook;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.text.TextComponentString;
-import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.config.Config;
+import net.minecraftforge.common.config.ConfigManager;
+import net.minecraftforge.fml.client.event.ConfigChangedEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
@@ -19,11 +21,24 @@ import org.lwjgl.input.Keyboard;
 @Mod(modid = "autopesca", name = "Auto Pesca", version = "1.0",
         clientSideOnly = true, acceptableRemoteVersions = "*")
 public class AutoPesca {
-    // Ajustes (20 ticks = 1 segundo)
-    private static final double QUEDA_MINIMA = 0.08; // diminua se não detectar a fisgada
-    private static final int ESPERA_ASSENTAR = 40;
-    private static final int ESPERA_RELANCAR = 30;
-    private static final int TEMPO_MAXIMO = 20 * 60;
+    // Aparece em Mods > Auto Pesca > Config (20 ticks = 1 segundo)
+    @Config(modid = "autopesca")
+    public static class Ajustes {
+        @Config.Comment("Ticks de espera entre o ! e o recolhimento")
+        @Config.RangeInt(min = 0, max = 20)
+        public static int atrasoFisgada = 4;
+        @Config.RangeInt(min = 10, max = 200)
+        public static int esperaRelancar = 30;
+        @Config.RangeInt(min = 10, max = 300)
+        public static int tempoMaximoSegundos = 60;
+    }
+
+    @SubscribeEvent
+    public void aoMudarConfig(ConfigChangedEvent.OnConfigChangedEvent event) {
+        if (event.getModID().equals("autopesca")) {
+            ConfigManager.sync("autopesca", Config.Type.INSTANCE);
+        }
+    }
 
     private final KeyBinding tecla =
             new KeyBinding("Ligar/desligar Auto Pesca", Keyboard.KEY_J, "Auto Pesca");
@@ -33,10 +48,10 @@ public class AutoPesca {
     private boolean diag;
     private String ultimoDado = "";
 
-    private boolean ligado, mordeu;
+    private boolean ligado;
     private Entity anzol;
-    private double ultimoY;
     private int idade, espera;
+    private int atraso = -1;
     private float miraYaw, miraPitch; // para onde você olhava ao ligar
 
     @Mod.EventHandler
@@ -68,7 +83,6 @@ public class AutoPesca {
         while (tecla.isPressed()) {
             ligado = !ligado;
             anzol = null;
-            mordeu = false;
             espera = 10;
             miraYaw = player.rotationYaw;
             miraPitch = player.rotationPitch;
@@ -100,20 +114,30 @@ public class AutoPesca {
         if (atual != anzol) {
             anzol = atual;
             idade = 0;
-            mordeu = false;
-            ultimoY = atual.posY;
-            avisar(player, "Anzol: " + atual.getClass().getSimpleName());
-            return;
+            atraso = -1;
         }
-
         idade++;
-        double queda = ultimoY - atual.posY;
-        ultimoY = atual.posY;
 
-        boolean afundou = idade > ESPERA_ASSENTAR && atual.isInWater() && queda > QUEDA_MINIMA;
-        if (mordeu || afundou || idade > TEMPO_MAXIMO) {
-            usarVara(mc, player); // recolhe
+        // Campo 7 do anzol: -1 = esperando, 0 = mexendo, 1 = "!"
+        if (atraso < 0 && estadoDoAnzol(atual) >= 1) {
+            atraso = Ajustes.atrasoFisgada;
         }
+
+        if (atraso == 0 || idade > Ajustes.tempoMaximoSegundos * 20) {
+            usarVara(mc, player); // recolhe
+        } else if (atraso > 0) {
+            atraso--;
+        }
+    }
+
+    private int estadoDoAnzol(Entity e) {
+        if (e.getDataManager().getAll() == null) return -1;
+        for (net.minecraft.network.datasync.EntityDataManager.DataEntry<?> d : e.getDataManager().getAll()) {
+            if (d.getKey().getId() == 7 && d.getValue() instanceof Number) {
+                return ((Number) d.getValue()).intValue();
+            }
+        }
+        return -1;
     }
 
     // Mostra no chat os dados do anzol sempre que mudarem
@@ -130,15 +154,6 @@ public class AutoPesca {
             ultimoDado = texto;
             player.sendMessage(new TextComponentString(texto));
         }
-    }
-
-    @SubscribeEvent
-    public void aoTocarSom(PlaySoundEvent event) {
-        if (!ligado || anzol == null || idade <= ESPERA_ASSENTAR || event.getSound() == null) return;
-        if (!event.getName().contains("splash")) return;
-        double dx = event.getSound().getXPosF() - anzol.posX;
-        double dz = event.getSound().getZPosF() - anzol.posZ;
-        if (dx * dx + dz * dz < 4) mordeu = true;
     }
 
     private Entity procurarAnzol(Minecraft mc, EntityPlayerSP player) {
@@ -166,9 +181,8 @@ public class AutoPesca {
         mc.playerController.processRightClick(player, mc.world, EnumHand.MAIN_HAND);
         player.swingArm(EnumHand.MAIN_HAND);
         anzol = null;
-        mordeu = false;
         idade = 0;
-        espera = ESPERA_RELANCAR;
+        espera = Ajustes.esperaRelancar;
     }
 
     private void avisar(EntityPlayerSP player, String texto) {
