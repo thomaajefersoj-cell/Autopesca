@@ -43,11 +43,6 @@ public class AutoPesca {
     private final KeyBinding tecla =
             new KeyBinding("Ligar/desligar Auto Pesca", Keyboard.KEY_J, "Auto Pesca");
 
-    private final KeyBinding teclaDiag =
-            new KeyBinding("Diagnostico da pesca", Keyboard.KEY_K, "Auto Pesca");
-    private boolean diag;
-    private String ultimoDado = "";
-
     private boolean ligado;
     private Entity anzol;
     private int idade, espera;
@@ -57,7 +52,6 @@ public class AutoPesca {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         ClientRegistry.registerKeyBinding(tecla);
-        ClientRegistry.registerKeyBinding(teclaDiag);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -71,14 +65,6 @@ public class AutoPesca {
             ligado = false;
             return;
         }
-
-        while (teclaDiag.isPressed()) {
-            diag = !diag;
-            ligado = false; // no diagnóstico você pesca manualmente
-            ultimoDado = "";
-            avisar(player, diag ? "Diagnostico LIGADO" : "Diagnostico DESLIGADO");
-        }
-        if (diag) diagnosticar(mc, player);
 
         while (tecla.isPressed()) {
             ligado = !ligado;
@@ -138,22 +124,6 @@ public class AutoPesca {
             }
         }
         return -1;
-    }
-
-    // Mostra no chat os dados do anzol sempre que mudarem
-    private void diagnosticar(Minecraft mc, EntityPlayerSP player) {
-        Entity e = procurarAnzol(mc, player);
-        if (e == null || e.getDataManager().getAll() == null) return;
-        StringBuilder dados = new StringBuilder(e.getClass().getSimpleName());
-        for (net.minecraft.network.datasync.EntityDataManager.DataEntry<?> d : e.getDataManager().getAll()) {
-            int id = d.getKey().getId();
-            if (id > 5) dados.append(" [").append(id).append('=').append(d.getValue()).append(']');
-        }
-        String texto = dados.toString();
-        if (!texto.equals(ultimoDado)) {
-            ultimoDado = texto;
-            player.sendMessage(new TextComponentString(texto));
-        }
     }
 
     private Entity procurarAnzol(Minecraft mc, EntityPlayerSP player) {
